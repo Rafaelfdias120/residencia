@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TODO-List - Login</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light d-flex align-items-center justify-content-center" style="height: 100vh;">
+
+    <div class="card p-4 shadow" style="width: 100%; max-width: 400px;">
+        <h3 class="text-center mb-4">Acessar o Sistema</h3>
+        
+        <form id="form-login">
+            <div class="mb-3">
+                <label for="username" class="form-label">Usuário</label>
+                <input type="text" id="username" class="form-control" placeholder="Digite seu usuário" required>
+            </div>
+            <div class="mb-3">
+                <label for="senha" class="form-label">Senha</label>
+                <input type="password" id="senha" class="form-control" placeholder="Digite sua senha" required>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 mb-3">Entrar</button>
+        </form>
+
+        <div class="text-center">
+            <span class="text-muted">Não tem conta? </span>
+            <a href="cadastro.html" class="text-decoration-none">Cadastre-se</a>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('form-login').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            console.log("Botão entrar clicado. Iniciando requisição...");
+
+            const usernameInput = document.getElementById('username').value;
+            const senhaInput = document.getElementById('senha').value;
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username: usernameInput, senha: senhaInput })
+                });
+
+                console.log("Resposta recebida do servidor:", response.status);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    alert(data.message || 'Usuário ou senha incorretos.');
+                    return;
+                }
+
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('nome', data.nome);
+                localStorage.setItem('perfil', data.perfil);
+
+                console.log("Login efetuado. Redirecionando...");
+                window.location.href = 'dashboard.html';
+
+            } catch (error) {
+                console.error('Erro crítico na requisição de login:', error);
+                alert('Não foi possível conectar ao servidor. Verifique se o terminal do Node está ativo.');
+            }
+        });
+    </script>
+</body>
+</html>

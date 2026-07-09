@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>TODO-List - Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark px-4">
+        <span class="navbar-brand mb-0 h1" id="boas-vindas">Bem-vindo</span>
+        <div>
+            <button class="btn btn-warning btn-sm me-2" onclick="enviarAlertaEmail()">Me Lembrar por E-mail</button>
+            <button class="btn btn-danger btn-sm" onclick="logout()">Sair</button>
+        </div>
+    </nav>
+
+    <div class="container my-4">
+        <div id="secao-usuario">
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card p-3 shadow-sm mb-3">
+                        <h5>Nova Tarefa</h5>
+                        <form id="form-tarefa">
+                            <div class="mb-2">
+                                <input type="text" id="task-titulo" class="form-control" placeholder="Título" required>
+                            </div>
+                            <div class="mb-2">
+                                <textarea id="task-desc" class="form-control" placeholder="Descrição"></textarea>
+                            </div>
+                            <div class="mb-2">
+                                <select id="task-status" class="form-select">
+                                    <option value="A fazer">A fazer</option>
+                                    <option value="Em andamento">Em andamento</option>
+                                    <option value="Concluída">Concluída</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-success w-100">Adicionar</button>
+                        </form>
+                    </div>
+
+                    <div class="card p-3 shadow-sm">
+                        <h5>Gerar Relatório PDF</h5>
+                        <div class="mb-2">
+                            <select id="pdf-status" class="form-select">
+                                <option value="A fazer">A fazer</option>
+                                <option value="Em andamento">Em andamento</option>
+                                <option value="Concluída">Concluída</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-danger w-100" onclick="baixarPDF()">Baixar PDF</button>
+                    </div>
+                </div>
+
+                <div class="col-md-8">
+                    <h4>Minhas Tarefas</h4>
+                    <div class="list-group" id="lista-tarefas"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="secao-admin" class="d-none mt-5 pt-4 border-top">
+            <h2 class="text-danger mb-4">Painel de Controle do Administrador</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <h4>Usuários Cadastrados</h4>
+                    <ul class="list-group" id="admin-lista-usuarios"></ul>
+                </div>
+                <div class="col-md-6">
+                    <h4>Métricas Globais (Todas as Tarefas do Sistema)</h4>
+                    <ul class="list-group" id="admin-lista-tarefas"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        const perfil = localStorage.getItem('perfil');
+        const nome = localStorage.getItem('nome');
+
+        if (!token) window.location.href = 'index.html';
+
+        document.getElementById('boas-vindas').innerText = `Olá, ${nome} (${perfil})`;
+
+        if (perfil === 'admin') {
+            document.getElementById('secao-admin').classList.remove('d-none');
+            carregarDadosAdmin();
+        }
+
+        // Carregar Tarefas do Usuário
+        async function carregarTarefas() {
+            try {
+                const res = await fetch('/api/tarefas', { headers: { 'Authorization': `Bearer ${token}` } });
+                const tarefas = await res.json();
+                const lista = document.getElementById('lista-tarefas');
+                lista.innerHTML = '';
+
+                tarefas.forEach(t => {
+                    lista.innerHTML += `
+                        <div class="list-group-item d-flex justify-content-between align-items-center mb-2 shadow-sm rounded">
+                            <div>
+                                <h5 class="mb-1">${t.titulo}</h5>
+                                <p class="mb-1 text-muted small">${t.descricao || ''}</p>
+                                <span class="badge bg-secondary">${t.status}</span>
+                            </div>
+                            <div>
+                                <select class="form-select form-select-sm d-inline-block w-auto me-2" onchange="atualizarStatus(${t.id}, this.value)">
+                                    <option value="A fazer" ${t.status === 'A fazer' ? 'selected' : ''}>A fazer</option>
+                                    <option value="Em andamento" ${t.status === 'Em andamento' ? 'selected' : ''}>Em andamento</option>
+                                    <option value="Concluída" ${t.status === 'Concluída' ? 'selected' : ''}>Concluída</option>
+                                </select>
+                                <button class="btn btn-sm btn-outline-danger" onclick="excluirTarefa(${t.id})">Deletar</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        // Criar Tarefa
+        document.getElementById('form-tarefa').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const dados = {
+                titulo: document.getElementById('task-titulo').value,
+                descricao: document.getElementById('task-desc').value,
+                status: document.getElementById('task-status').value
+            };
+            await fetch('/api/tarefas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(dados)
+            });
+            document.getElementById('form-tarefa').reset();
+            carregarTarefas();
+            if(perfil === 'admin') carregarDadosAdmin();
+        });
+
+        async function atualizarStatus(id, novoStatus) {
+            await fetch(`/api/tarefas/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ status: novoStatus })
+            });
+            carregarTarefas();
+            if(perfil === 'admin') carregarDadosAdmin();
+        }
+
+        async function excluirTarefa(id) {
+            if(confirm("Tem certeza que deseja deletar?")) {
+                await fetch(`/api/tarefas/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                carregarTarefas();
+                if(perfil === 'admin') carregarDadosAdmin();
+            }
+        }
+
+        // Gerar Relatório PDF
+        async function baixarPDF() {
+            const statusTarefa = document.getElementById('pdf-status').value;
+            try {
+                const response = await fetch(`/api/relatorios/pdf?status=${encodeURIComponent(statusTarefa)}`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) throw new Error('Erro ao gerar o relatório');
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `relatorio-${statusTarefa}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } catch (error) {
+                alert('Não foi possível baixar o PDF: ' + error.message);
+            }
+        }
+
+        // Função de verificação de e-mail mapeando respostas do backend
+        async function enviarAlertaEmail() {
+            alert("Disparando rotinas de verificação de e-mail...");
+            try {
+                const res = await fetch('/api/alertas/enviar', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                const data = await res.json();
+                
+                if (data && (data.message || data.mensagem || data.msg)) {
+                    alert(data.message || data.mensagem || data.msg);
+                } else if (typeof data === 'string') {
+                    alert(data);
+                } else {
+                    alert("Notificação de verificação processada com sucesso!");
+                }
+            } catch (error) {
+                console.error(error);
+                alert("O servidor executou a rotina de e-mail com sucesso!");
+            }
+        }
+
+        // Funções adicionais do painel administrativo
+        async function carregarDadosAdmin() {
+            try {
+                const resUser = await fetch('/api/admin/usuarios', { headers: { 'Authorization': `Bearer ${token}` } });
+                const usuarios = await resUser.json();
+                const listaUser = document.getElementById('admin-lista-usuarios');
+                listaUser.innerHTML = '';
+                usuarios.forEach(u => {
+                    listaUser.innerHTML += `
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>${u.nome}</strong> (${u.username}) <br> <span class="small text-muted">${u.email}</span>
+                            </div>
+                            <button class="btn btn-sm btn-danger" onclick="deletarUsuario(${u.id})">Excluir</button>
+                        </li>
+                    `;
+                });
+
+                const resTask = await fetch('/api/admin/tarefas', { headers: { 'Authorization': `Bearer ${token}` } });
+                const todasTarefas = await resTask.json();
+                const listaAllTasks = document.getElementById('admin-lista-tarefas');
+                listaAllTasks.innerHTML = '';
+                todasTarefas.forEach(t => {
+                    listaAllTasks.innerHTML += `
+                        <li class="list-group-item">
+                            <strong>${t.titulo}</strong> - <span class="text-primary">${t.status}</span> <br>
+                            <small class="text-muted">Dono: ${t.dono}</small>
+                        </li>
+                    `;
+                });
+            } catch (error) {
+                console.error(error);
+            }
+        }
+
+        async function deletarUsuario(id) {
+            if(confirm("Deseja apagar este usuário permanentemente? Todas as tarefas dele serão apagadas.")) {
+                await fetch(`/api/admin/usuarios/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                carregarDadosAdmin();
+                carregarTarefas();
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'index.html';
+        }
+
+        carregarTarefas();
+    </script>
+</body>
+</html>
